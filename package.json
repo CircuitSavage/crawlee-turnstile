@@ -1,0 +1,69 @@
+{
+  "name": "crawlee-turnstile",
+  "version": "1.0.0",
+  "description": "Solve Cloudflare Turnstile inside a Crawlee PlaywrightCrawler / PuppeteerCrawler requestHandler via the Peak API. Reads the sitekey, gets a token, injects it, fires the widget callback, and lets the crawl continue.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "crawlee",
+    "cloudflare",
+    "turnstile",
+    "cloudflare-turnstile",
+    "turnstile-solver",
+    "captcha",
+    "captcha-solver",
+    "cloudflare-bypass",
+    "cf-turnstile",
+    "playwright",
+    "puppeteer",
+    "web-scraping",
+    "anti-bot",
+    "2captcha-alternative"
+  ],
+  "author": "Peak (peak.fo)",
+  "license": "MIT",
+  "homepage": "https://peak.fo/?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CircuitSavage/crawlee-turnstile.git"
+  },
+  "bugs": {
+    "url": "https://github.com/CircuitSavage/crawlee-turnstile/issues"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "peerDependencies": {
+    "crawlee": ">=3"
+  },
+  "peerDependenciesMeta": {
+    "crawlee": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^5.4.0",
+    "vitest": "^1.6.0"
+  }
+}
