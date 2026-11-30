@@ -1,6 +1,6 @@
 {
   "name": "crawlee-turnstile",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Solve Cloudflare Turnstile inside a Crawlee PlaywrightCrawler / PuppeteerCrawler requestHandler via the Peak API. Reads the sitekey, gets a token, injects it, fires the widget callback, and lets the crawl continue.",
   "type": "module",
   "main": "./dist/index.js",
@@ -15,7 +15,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "prepublishOnly": "npm run build"
+    "prepare": "npm run build"
   },
   "keywords": [
     "crawlee",

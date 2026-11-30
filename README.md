@@ -1,5 +1,5 @@
 <a href="https://peak.fo/?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile">
-  <img src="https://raw.githubusercontent.com/CircuitSavage/crawlee-turnstile/main/assets/peak-banner.png" alt="Peak — solve Cloudflare Turnstile and the 5s challenge in about a second" width="100%">
+  <img src="https://raw.githubusercontent.com/CircuitSavage/crawlee-turnstile/main/assets/peak-banner.png" alt="Peak: a solver API for Cloudflare Turnstile and the 5-second challenge" width="100%">
 </a>
 
 # crawlee-turnstile
@@ -22,22 +22,24 @@ const crawler = new PlaywrightCrawler({
 
 Crawlee is built to keep a queue moving. One request that lands on a Turnstile widget stops that: the page renders, the widget spins on "Verifying...", and your `requestHandler` scrapes an interstitial instead of the content. Retrying the same request through the same IP hits the same wall, because the token you need is minted by Cloudflare's risk engine, not by loading the page again.
 
-Turnstile weighs the IP and the session history, not a checkbox. A headless crawler on a datacenter IP with no trusted past is exactly the profile it holds. So this package reads the sitekey, sends it to Peak, and injects the token Cloudflare's `siteverify` will accept — inline, without leaving your handler. When the browser earns a token on its own, it reuses that one instead of paying for a solve.
+Turnstile weighs the IP and the session history, not a checkbox. A headless crawler on a datacenter IP with no trusted past is the profile it holds. So this package reads the sitekey, sends it to Peak, and injects the token inside your handler. When the browser earns a token on its own, it reuses that one instead of paying for a solve.
 
 ## Install
 
 ```bash
-npm i crawlee-turnstile
+npm i github:CircuitSavage/crawlee-turnstile
 ```
 
-Bring your own browser stack — the same one your crawler already uses:
+The package is not on the npm registry yet, so `npm i crawlee-turnstile` returns a 404. The GitHub install compiles the TypeScript on your machine during `npm install`.
+
+Bring your own browser stack, the same one your crawler already uses:
 
 ```bash
 npm i crawlee playwright        # for PlaywrightCrawler
 npx playwright install chromium
 ```
 
-The package has no runtime dependencies. `fetch` is built into Node 18+, and it drives the `page` Crawlee hands your handler, so it stays out of your dependency tree. `crawlee` is an optional peer — you already have it.
+The package has no runtime dependencies. `fetch` is built into Node 18+, and it drives the `page` Crawlee hands your handler, so it stays out of your dependency tree. `crawlee` is an optional peer dependency.
 
 ## Quickstart
 
@@ -89,7 +91,7 @@ By default a failed solve is logged through `ctx.log` and swallowed, so one bloc
 
 ### PuppeteerCrawler
 
-Same import, same call — the injection runs through `page.evaluate`, which Puppeteer speaks too:
+Same import, same call. The injection runs through `page.evaluate`, which Puppeteer has too:
 
 ```ts
 import { PuppeteerCrawler } from 'crawlee';
@@ -122,9 +124,9 @@ Crawlee and Peak cover different failure modes. Use them together.
 
 ## What it does not do
 
-- **Not the full-page interstitial.** The Cloudflare "Just a moment" page that gates a whole domain and sets `cf_clearance` is a different challenge from an embedded Turnstile widget. This package handles the widget — the one that renders a `cf-turnstile` element and a `cf-turnstile-response` field. For the interstitial, Peak has a separate `cloudflare5stask`; see the [docs](https://peak.fo/docs/turnstile?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile).
+- **Not the full-page interstitial.** The Cloudflare "Just a moment" page that gates a whole domain and sets `cf_clearance` is a different challenge from an embedded Turnstile widget. This package handles the widget, which renders a `cf-turnstile` element and a `cf-turnstile-response` field. For the interstitial, Peak has a separate `cloudflare5stask`; see the [docs](https://peak.fo/docs/turnstile?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile).
 - **Not reCAPTCHA or hCaptcha.** Turnstile only.
-- **No magic on a banned IP.** If the target has already blocked your IP range, get a better egress first. A valid token on a burned network still gets refused.
+- **No help on a banned IP.** If the target has already blocked your IP range, get a better egress first. A valid token on a blocked network still gets refused.
 
 ## API
 
@@ -140,12 +142,12 @@ Wrap a `requestHandler` so Turnstile is solved before it runs. Returns a handler
 
 The core call for a raw Playwright or Puppeteer `page`. Reuses an earned token if present, else reads the sitekey, solves via Peak, and injects the token. Returns the token.
 
-- `apiKey` — Peak key (`pk_...`). Falls back to `PEAK_API_KEY`.
-- `url` — page URL the token is minted against. Defaults to `page.url()`.
-- `proxy` — proxy handed to Peak, e.g. `http://user:pass@host:port`. Use the browser's egress.
-- `sitekey` — skip the DOM read and solve this sitekey.
-- `selector` — widget selector. Defaults to `.cf-turnstile`.
-- `useExisting` — if `true` (default), return a token the browser already earned instead of paying.
+- `apiKey`: Peak key (`pk_...`). Falls back to `PEAK_API_KEY`.
+- `url`: page URL the token is minted against. Defaults to `page.url()`.
+- `proxy`: proxy handed to Peak, e.g. `http://user:pass@host:port`. Use the browser's egress.
+- `sitekey`: skip the DOM read and solve this sitekey.
+- `selector`: widget selector. Defaults to `.cf-turnstile`.
+- `useExisting`: if `true` (default), return a token the browser already earned instead of paying.
 
 ### `readSitekey(page)` · `existingToken(page)` · `injectToken(page, token)`
 
@@ -162,30 +164,37 @@ The raw Peak call with no page involved. Returns the token string or throws `Pea
 3. Call Peak `POST https://api.peak.fo/solve` with `task_type: "turnstiletask"`, the `sitekey`, `url`, and your optional `proxy`, over the `X-API-Key` header. Peak returns `{"success": true, "data": {"token": "..."}}`.
 4. Inject the token into every `cf-turnstile-response` field (creating a hidden input if the widget has not rendered one) and invoke the widget's `data-callback`, so the host page's success handler runs and the crawl continues.
 
+## Troubleshooting
+
+`solveTurnstile` and `solveTurnstileInContext` throw `PeakError`. `withTurnstile` catches it by default and writes `[turnstile] solve skipped: <message>` to the Crawlee log at warning level, so read the log before you assume the solve ran.
+
+- **`npm i crawlee-turnstile` returns `E404`.** The package is not on the npm registry yet. Install it with `npm i github:CircuitSavage/crawlee-turnstile`.
+- **`PeakError: missing Peak API key (set PEAK_API_KEY or pass apiKey)`.** Neither `apiKey` nor `PEAK_API_KEY` held a key. Keys start with `pk_`; the free one comes from the [dashboard](https://peak.fo/?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile).
+- **`PeakError: no Turnstile widget found on the page`.** The handler ran before the widget rendered, or the widget sits inside a closed shadow root, where neither `data-sitekey` nor the iframe `src` is reachable. Wait for the `challenges.cloudflare.com` iframe first, or pass `sitekey`. [How to find a Cloudflare Turnstile sitekey](https://blog.peak.fo/how-to-find-a-cloudflare-turnstile-sitekey/) shows where sites hide it.
+- **`PeakError: Peak solve failed: ...`** Peak answered without `success: true`. The text after the colon is Peak's own reason, or the HTTP status when there was none: an unknown key, an empty balance, a sitekey that does not belong to the URL, or a proxy Peak could not connect through. The [Cloudflare Turnstile error codes](https://blog.peak.fo/cloudflare-turnstile-error-codes/) post covers the widget-side codes (110200, 300030, 600010 and the rest).
+- **`TypeError: fetch failed`.** The HTTPS call to `api.peak.fo` never completed: DNS, TLS, or a firewall on your side. Node's built-in `fetch` ignores `HTTPS_PROXY` by default, and the `proxy` option is forwarded to Peak for the solve, so neither one routes this call.
+- **`PeakError: global fetch is not available; use Node 18+ or pass fetchImpl`.** The runtime is older than Node 18.
+- **The token came back and the form still does nothing.** `injectToken` returns `{ inputs, fired, widgets }`. With `fired: 0` the field is filled but no callback ran: the site passed a closure to `turnstile.render({ callback })`, and a closure has no global name to call. Click the submit button from your handler, or call the site's own handler through `page.evaluate`. [cf-turnstile-response is empty](https://blog.peak.fo/cf-turnstile-response-empty/) and [the cf-turnstile-response token explained](https://blog.peak.fo/the-cf-turnstile-response-token-explained/) cover the field.
+- **The submit returns 403, or Crawlee retries the request and it fails again.** The site refused the token. A token works once and expires 300 seconds after Cloudflare issues it. Check that `ctx.proxyInfo` is set, so Peak solves from the IP that submits. [Cloudflare Turnstile 403](https://blog.peak.fo/cloudflare-turnstile-403-scraper-fix/) walks through the refusal.
+- **The page shows "Just a moment..." and has no widget.** That page is the managed 5-second challenge. It wants a `cf_clearance` cookie, and this package injects widget tokens. [Turnstile token vs cookie](https://blog.peak.fo/cloudflare-turnstile-token-vs-cookie/) explains the difference, and [the Cloudflare 5-second challenge explained](https://blog.peak.fo/the-cloudflare-5-second-challenge-explained/) covers the interstitial.
+
+Two longer reads: [How to scrape Cloudflare-protected sites without getting blocked](https://blog.peak.fo/how-to-scrape-cloudflare-protected-sites-without-getting-blocked/) and the [2026 Turnstile developer guide](https://blog.peak.fo/how-to-solve-cloudflare-turnstile-in-2026-dev-guide/).
+
 ## Powered by Peak
 
-This uses [Peak](https://peak.fo/?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile), a Cloudflare specialist that returns a Turnstile token in about a second.
+This uses [Peak](https://peak.fo/?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile), a solver API for Cloudflare Turnstile and the 5-second challenge.
 
 - **$0.90 per 1,000** successful Turnstile solves, down to **$0.35 at volume**.
-- **Pay only for successes** — a failed solve is not billed.
-- **About 1,000 free solves** to start, no card.
+- **Pay only for successes.** A failed solve is not billed.
+- **1,000 free solves** to start, no card.
 
-→ [Get a free API key](https://peak.fo/?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile) · [Turnstile docs](https://peak.fo/docs/turnstile?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile)
+→ [Get a free API key](https://peak.fo/?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile) · [Turnstile docs](https://peak.fo/docs/turnstile?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile) · [Pricing](https://peak.fo/?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile#pricing)
 
-## Other Peak wrappers
+## Related
 
-Same solve, wired into other stacks:
+Other JavaScript wrappers for the same API: [puppeteer-extra-plugin-turnstile](https://github.com/CircuitSavage/puppeteer-extra-plugin-turnstile). Python browser wrappers: [playwright-turnstile](https://github.com/CircuitSavage/playwright-turnstile) · [patchright-turnstile](https://github.com/CircuitSavage/patchright-turnstile) · [camoufox-turnstile](https://github.com/CircuitSavage/camoufox-turnstile) · [nodriver-turnstile](https://github.com/CircuitSavage/nodriver-turnstile) · [pydoll-turnstile](https://github.com/CircuitSavage/pydoll-turnstile) · [drissionpage-turnstile](https://github.com/CircuitSavage/drissionpage-turnstile) · [selenium-turnstile](https://github.com/CircuitSavage/selenium-turnstile) · [botasaurus-turnstile](https://github.com/CircuitSavage/botasaurus-turnstile). No browser: [cloudscraper-turnstile](https://github.com/CircuitSavage/cloudscraper-turnstile) · [turnstile-curl](https://github.com/CircuitSavage/turnstile-curl) · [scrapy-turnstile](https://github.com/CircuitSavage/scrapy-turnstile) · [scrapling-turnstile](https://github.com/CircuitSavage/scrapling-turnstile). Agents: [browser-use-turnstile](https://github.com/CircuitSavage/browser-use-turnstile) · [crewai-turnstile](https://github.com/CircuitSavage/crewai-turnstile) · [langchain-turnstile](https://github.com/CircuitSavage/langchain-turnstile). Full list in [awesome-turnstile-solvers](https://github.com/CircuitSavage/awesome-turnstile-solvers).
 
-- [puppeteer-extra-plugin-turnstile](https://github.com/CircuitSavage/puppeteer-extra-plugin-turnstile) — a `puppeteer-extra` plugin.
-- [playwright-turnstile](https://github.com/CircuitSavage/playwright-turnstile) — token injection for Playwright.
-- [selenium-turnstile](https://github.com/CircuitSavage/selenium-turnstile) — a valid token in Selenium, no physical click.
-- [scrapy-turnstile](https://github.com/CircuitSavage/scrapy-turnstile) — Scrapy middleware that keeps blocked spiders running.
-- [camoufox-turnstile](https://github.com/CircuitSavage/camoufox-turnstile) — Turnstile in Camoufox (anti-detect Firefox).
-- [scrapling-turnstile](https://github.com/CircuitSavage/scrapling-turnstile) — Turnstile in Scrapling's `StealthyFetcher`.
-- [turnstile-curl](https://github.com/CircuitSavage/turnstile-curl) — solve from `curl_cffi`, no browser.
-- [cloudscraper-turnstile](https://github.com/CircuitSavage/cloudscraper-turnstile) — a `cloudscraper` drop-in.
-
-More on the list: [awesome-turnstile-solvers](https://github.com/CircuitSavage/awesome-turnstile-solvers).
+[cloudflare-turnstile-reversed](https://github.com/CircuitSavage/cloudflare-turnstile-reversed) documents the challenge flow, the widget parameters and the fingerprinting the widget runs before it hands out a token.
 
 ## Legitimate use
 
@@ -193,4 +202,4 @@ Built for automation, QA, and scraping public data. Respect each site's Terms of
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT. See [LICENSE](./LICENSE).

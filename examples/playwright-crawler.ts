@@ -28,7 +28,7 @@ const crawler = new PlaywrightCrawler({
     const token = await solveTurnstileInContext({ page, request });
     log.info(`Turnstile cleared (token ${token.slice(0, 12)}…)`);
 
-    // From here the page is past the wall — scrape as usual.
+    // From here the page is past the wall. Scrape as usual.
     await page.click('button[type=submit]').catch(() => {});
     await page.waitForLoadState('networkidle');
 
