@@ -4,7 +4,10 @@
  * Contract (https://peak.fo/docs/turnstile):
  *   POST https://api.peak.fo/solve
  *   Headers: X-API-Key: pk_..., Content-Type: application/json
- *   Body:    { task_type: "turnstiletask", sitekey, url, proxy? }
+ *   Body:    { task_type, sitekey, url, proxy? }
+ *            task_type is "turnstiletask" with a proxy and
+ *            "turnstiletaskproxyless" without one. Peak rejects
+ *            "turnstiletask" when the body carries no proxy.
  *   OK:      { success: true, data: { token }, cost? }
  *   Fail:    { success: false, error }
  */
@@ -56,6 +59,11 @@ interface PeakResponse {
   data?: { token?: string };
 }
 
+/** The task Peak accepts for this call: proxied with a proxy, proxyless without. */
+export function taskTypeFor(proxy?: string): 'turnstiletask' | 'turnstiletaskproxyless' {
+  return proxy ? 'turnstiletask' : 'turnstiletaskproxyless';
+}
+
 /**
  * Solve a Turnstile challenge through Peak and return the token string.
  * Throws PeakError on any non-success response.
@@ -82,7 +90,7 @@ export async function solveWithPeak(opts: PeakSolveOptions): Promise<string> {
     throw new PeakError('global fetch is not available; use Node 18+ or pass fetchImpl');
   }
 
-  const body: Record<string, string> = { task_type: 'turnstiletask', sitekey, url };
+  const body: Record<string, string> = { task_type: taskTypeFor(proxy), sitekey, url };
   if (proxy) body.proxy = proxy;
   if (action) body.action = action;
   if (cData) body.cdata = cData;

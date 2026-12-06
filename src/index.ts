@@ -17,6 +17,7 @@ export {
 
 export {
   solveWithPeak,
+  taskTypeFor,
   PeakError,
   DEFAULT_ENDPOINT,
   type PeakSolveOptions,

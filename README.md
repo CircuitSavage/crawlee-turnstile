@@ -32,6 +32,8 @@ npm i github:CircuitSavage/crawlee-turnstile
 
 The package is not on the npm registry yet, so `npm i crawlee-turnstile` returns a 404. The GitHub install compiles the TypeScript on your machine during `npm install`.
 
+Use 1.0.2 or later. Earlier versions fail on every solve made without a proxy (see Troubleshooting). Re-run the install line to update.
+
 Bring your own browser stack, the same one your crawler already uses:
 
 ```bash
@@ -48,12 +50,13 @@ import { PlaywrightCrawler } from 'crawlee';
 import { solveTurnstileInContext } from 'crawlee-turnstile';
 
 const crawler = new PlaywrightCrawler({
-  async requestHandler({ page, request, log }) {
+  async requestHandler({ page, request, proxyInfo, log }) {
     await page.waitForTimeout(2500); // let the widget render / self-pass
 
     // Reuses an already-earned token, otherwise reads the sitekey,
-    // solves via Peak, and injects it. URL + proxy come from the context.
-    await solveTurnstileInContext({ page, request });
+    // solves via Peak, and injects it. URL + proxy come from the context,
+    // so pass proxyInfo along with page and request.
+    await solveTurnstileInContext({ page, request, proxyInfo });
 
     await page.click('button[type=submit]').catch(() => {});
     await page.waitForLoadState('networkidle');
@@ -120,11 +123,11 @@ Crawlee and Peak cover different failure modes. Use them together.
 
 - **Let the crawler try first.** A `PlaywrightCrawler` on a residential or ISP proxy, with a real locale and a rendered browser, clears most non-interactive widgets with no solve at all. `solveTurnstileInContext` returns that free token when the response field is already filled.
 - **Solve through Peak when it stalls.** Datacenter egress, a high-risk sitekey, or an aggressive site holds the widget open no matter how clean the browser is. That is Peak's job: it returns a token minted against the sitekey, independent of your browser session.
-- **Match the egress.** When Crawlee routes through a `ProxyConfiguration`, `solveTurnstileInContext` reads `ctx.proxyInfo` and hands Peak the same proxy, so the token is solved from the IP it will be replayed from. A token minted on one network and used from another is more likely to be rejected server-side.
+- **Match the egress.** When Crawlee routes through a `ProxyConfiguration`, `solveTurnstileInContext` reads `ctx.proxyInfo` and hands Peak the same proxy (pass the whole context, or include `proxyInfo` when you destructure), so the token is solved from the IP it will be replayed from. A token minted on one network and used from another is more likely to be rejected server-side.
 
 ## What it does not do
 
-- **Not the full-page interstitial.** The Cloudflare "Just a moment" page that gates a whole domain and sets `cf_clearance` is a different challenge from an embedded Turnstile widget. This package handles the widget, which renders a `cf-turnstile` element and a `cf-turnstile-response` field. For the interstitial, Peak has a separate `cloudflare5stask`; see the [docs](https://peak.fo/docs/turnstile?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile).
+- **Not the full-page interstitial.** The Cloudflare "Just a moment" page that gates a whole domain and sets `cf_clearance` is a different challenge from an embedded Turnstile widget. This package handles the widget, which renders a `cf-turnstile` element and a `cf-turnstile-response` field. For the interstitial, Peak has a separate `cloudflare5stask`, which needs a proxy; see the [docs](https://peak.fo/docs/turnstile?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile).
 - **Not reCAPTCHA or hCaptcha.** Turnstile only.
 - **No help on a banned IP.** If the target has already blocked your IP range, get a better egress first. A valid token on a blocked network still gets refused.
 
@@ -144,7 +147,7 @@ The core call for a raw Playwright or Puppeteer `page`. Reuses an earned token i
 
 - `apiKey`: Peak key (`pk_...`). Falls back to `PEAK_API_KEY`.
 - `url`: page URL the token is minted against. Defaults to `page.url()`.
-- `proxy`: proxy handed to Peak, e.g. `http://user:pass@host:port`. Use the browser's egress.
+- `proxy`: proxy handed to Peak, e.g. `http://user:pass@host:port`. Use the browser's egress. With a proxy the Peak task is `turnstiletask`; without one it is `turnstiletaskproxyless`.
 - `sitekey`: skip the DOM read and solve this sitekey.
 - `selector`: widget selector. Defaults to `.cf-turnstile`.
 - `useExisting`: if `true` (default), return a token the browser already earned instead of paying.
@@ -161,7 +164,7 @@ The raw Peak call with no page involved. Returns the token string or throws `Pea
 
 1. If `useExisting`, read `cf-turnstile-response`; a filled field means the browser already passed, so return that token and skip the solve.
 2. Read the sitekey from the widget, or scrape it from the Cloudflare iframe `src` when the widget rendered implicitly.
-3. Call Peak `POST https://api.peak.fo/solve` with `task_type: "turnstiletask"`, the `sitekey`, `url`, and your optional `proxy`, over the `X-API-Key` header. Peak returns `{"success": true, "data": {"token": "..."}}`.
+3. Call Peak `POST https://api.peak.fo/solve` with the `sitekey`, `url`, and your optional `proxy`, over the `X-API-Key` header. The `task_type` is `turnstiletask` with a proxy and `turnstiletaskproxyless` without one. Both bill the same rate. Peak returns `{"success": true, "data": {"token": "..."}}`.
 4. Inject the token into every `cf-turnstile-response` field (creating a hidden input if the widget has not rendered one) and invoke the widget's `data-callback`, so the host page's success handler runs and the crawl continues.
 
 ## Troubleshooting
@@ -169,6 +172,7 @@ The raw Peak call with no page involved. Returns the token string or throws `Pea
 `solveTurnstile` and `solveTurnstileInContext` throw `PeakError`. `withTurnstile` catches it by default and writes `[turnstile] solve skipped: <message>` to the Crawlee log at warning level, so read the log before you assume the solve ran.
 
 - **`npm i crawlee-turnstile` returns `E404`.** The package is not on the npm registry yet. Install it with `npm i github:CircuitSavage/crawlee-turnstile`.
+- **`PeakError: Peak solve failed: Missing required fields: sitekey, url, proxy`.** Versions before 1.0.2 sent `turnstiletask` on every call. Peak requires a proxy for that task, so each solve without one failed: any crawler with no `ProxyConfiguration`, and the old quickstart, which left `proxyInfo` out of the context. Under `withTurnstile` the failure only shows as a `[turnstile] solve skipped` warning. 1.0.2 sends `turnstiletaskproxyless` when there is no proxy. We checked it in a `PlaywrightCrawler` on Crawlee 4.0.0 and Playwright 1.65.2 with a real Peak solve: 773-character token, field filled, callback fired, 1.2 seconds. Re-run `npm i github:CircuitSavage/crawlee-turnstile`.
 - **`PeakError: missing Peak API key (set PEAK_API_KEY or pass apiKey)`.** Neither `apiKey` nor `PEAK_API_KEY` held a key. Keys start with `pk_`; the free one comes from the [dashboard](https://peak.fo/?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile).
 - **`PeakError: no Turnstile widget found on the page`.** The handler ran before the widget rendered, or the widget sits inside a closed shadow root, where neither `data-sitekey` nor the iframe `src` is reachable. Wait for the `challenges.cloudflare.com` iframe first, or pass `sitekey`. [How to find a Cloudflare Turnstile sitekey](https://blog.peak.fo/how-to-find-a-cloudflare-turnstile-sitekey/) shows where sites hide it.
 - **`PeakError: Peak solve failed: ...`** Peak answered without `success: true`. The text after the colon is Peak's own reason, or the HTTP status when there was none: an unknown key, an empty balance, a sitekey that does not belong to the URL, or a proxy Peak could not connect through. The [Cloudflare Turnstile error codes](https://blog.peak.fo/cloudflare-turnstile-error-codes/) post covers the widget-side codes (110200, 300030, 600010 and the rest).
@@ -198,7 +202,7 @@ Other JavaScript wrappers for the same API: [puppeteer-extra-plugin-turnstile](h
 
 ## Legitimate use
 
-Built for automation, QA, and scraping public data. Respect each site's Terms of Service and `robots.txt`, and don't point it at credential-stuffing or other abuse. How you use it is on you.
+Built for automation, QA, and scraping public data. Respect each site's Terms of Service and `robots.txt`, and don't point it at credential stuffing or other abuse. How you use it is on you.
 
 ## License
 

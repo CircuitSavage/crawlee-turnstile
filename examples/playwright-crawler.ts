@@ -16,7 +16,7 @@ const crawler = new PlaywrightCrawler({
   // is what lets the solved token pass server-side.
   // proxyConfiguration: new ProxyConfiguration({ proxyUrls: ['http://user:pass@host:port'] }),
 
-  async requestHandler({ page, request, log }) {
+  async requestHandler({ page, request, proxyInfo, log }) {
     log.info(`Opening ${request.url}`);
 
     // Give the widget a moment to render (and maybe self-pass).
@@ -25,7 +25,7 @@ const crawler = new PlaywrightCrawler({
     // Clears the Turnstile wall: reuses a token the browser already earned,
     // otherwise reads the sitekey, solves through Peak, injects the token,
     // and fires the widget callback. URL + proxy come from the Crawlee context.
-    const token = await solveTurnstileInContext({ page, request });
+    const token = await solveTurnstileInContext({ page, request, proxyInfo });
     log.info(`Turnstile cleared (token ${token.slice(0, 12)}…)`);
 
     // From here the page is past the wall. Scrape as usual.

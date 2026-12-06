@@ -30,7 +30,7 @@ describe('solveWithPeak', () => {
     expect(calls[0].init.headers['Content-Type']).toBe('application/json');
     const sent = JSON.parse(calls[0].init.body);
     expect(sent).toEqual({
-      task_type: 'turnstiletask',
+      task_type: 'turnstiletaskproxyless',
       sitekey: '0xAAA',
       url: 'https://protected.example/login',
     });
@@ -46,6 +46,7 @@ describe('solveWithPeak', () => {
       fetchImpl: fetch,
     });
     expect(JSON.parse(calls[0].init.body).proxy).toBe('http://user:pass@host:8080');
+    expect(JSON.parse(calls[0].init.body).task_type).toBe('turnstiletask');
   });
 
   it('throws PeakError when the API reports failure', async () => {
