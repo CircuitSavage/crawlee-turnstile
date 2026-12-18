@@ -1,7 +1,7 @@
 {
   "name": "crawlee-turnstile",
-  "version": "1.0.2",
-  "description": "Solve Cloudflare Turnstile inside a Crawlee PlaywrightCrawler / PuppeteerCrawler requestHandler via the Peak API. Reads the sitekey, gets a token, injects it, fires the widget callback, and lets the crawl continue.",
+  "version": "1.1.0",
+  "description": "Solve Cloudflare Turnstile inside a Crawlee PlaywrightCrawler / PuppeteerCrawler requestHandler via the Peak API. Reads the sitekey (data-sitekey or turnstile.render() widgets), gets a token, injects it, fires the widget callback, and lets the crawl continue.",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",

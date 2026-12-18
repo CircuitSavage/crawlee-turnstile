@@ -1,16 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { solveTurnstileInContext, withTurnstile, type CrawleeContextLike } from '../src/handler.js';
-import { type PageLike } from '../src/solver.js';
+import { injectTokenInPage, type PageLike } from '../src/solver.js';
 
 /** Page that always reports an already-earned token, so no network is needed. */
 function earnedPage(url: string): PageLike {
   return {
     url: () => url,
-    async $eval<R>() {
-      throw new Error('unused');
-    },
-    async evaluate<R, A>(_fn: (a: A) => R, arg: A): Promise<R> {
-      if (typeof arg === 'string') return { inputs: 1, fired: 1, widgets: 1 } as unknown as R;
+    async evaluate<R, A>(fn: (a: A) => R, _arg: A): Promise<R> {
+      if ((fn as unknown) === injectTokenInPage) return { inputs: 1, fired: 1, widgets: 1 } as unknown as R;
       return 'EARNED' as unknown as R; // existingToken
     },
   };
@@ -46,11 +43,8 @@ describe('withTurnstile', () => {
     let ran = false;
     const failingPage: PageLike = {
       url: () => 'https://x.example',
-      async $eval<R>() {
-        throw new Error('unused');
-      },
-      async evaluate<R, A>(_fn: (a: A) => R, arg: A): Promise<R> {
-        if (typeof arg === 'string') return {} as unknown as R;
+      async evaluate<R, A>(fn: (a: A) => R, _arg: A): Promise<R> {
+        void fn;
         return null as unknown as R; // no existing token, no sitekey -> throws
       },
     };
@@ -60,9 +54,12 @@ describe('withTurnstile', () => {
       request: { url: 'https://x.example' },
       log: { warning: (m) => logs.push(m) },
     };
-    const wrapped = withTurnstile(() => {
-      ran = true;
-    });
+    const wrapped = withTurnstile(
+      () => {
+        ran = true;
+      },
+      { apiKey: 'pk_test', sitekeyWait: 0 },
+    );
     await wrapped(ctx);
     expect(ran).toBe(true);
     expect(logs.join(' ')).toMatch(/solve skipped/);
@@ -71,15 +68,13 @@ describe('withTurnstile', () => {
   it('rethrows when throwOnError is set (so Crawlee can retry)', async () => {
     const failingPage: PageLike = {
       url: () => 'https://x.example',
-      async $eval<R>() {
-        throw new Error('unused');
-      },
-      async evaluate<R, A>(_fn: (a: A) => R, arg: A): Promise<R> {
-        return (typeof arg === 'string' ? {} : null) as unknown as R;
+      async evaluate<R, A>(fn: (a: A) => R, _arg: A): Promise<R> {
+        void fn;
+        return null as unknown as R;
       },
     };
     const ctx: CrawleeContextLike = { page: failingPage, request: { url: 'https://x.example' } };
-    const wrapped = withTurnstile(() => {}, { throwOnError: true });
+    const wrapped = withTurnstile(() => {}, { throwOnError: true, apiKey: 'pk_test', sitekeyWait: 0 });
     await expect(wrapped(ctx)).rejects.toThrow();
   });
 });

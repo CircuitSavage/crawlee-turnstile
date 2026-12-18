@@ -3,8 +3,15 @@ export {
   readSitekey,
   existingToken,
   injectToken,
+  watchTurnstile,
+  watchTurnstileHook,
+  sitekeyFromSrc,
   DEFAULT_SELECTOR,
+  DEFAULT_SITEKEY_WAIT,
+  WATCH_RENDER_JS,
   type PageLike,
+  type WatchTarget,
+  type InjectResult,
   type SolveTurnstileOptions,
 } from './solver.js';
 

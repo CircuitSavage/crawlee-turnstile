@@ -3,7 +3,7 @@ import { solveTurnstile, type PageLike, type SolveTurnstileOptions } from './sol
 /**
  * The slice of a Crawlee `PlaywrightCrawler` / `PuppeteerCrawler`
  * `requestHandler` context this package reads. Typed structurally so the
- * package depends on neither `crawlee` nor a browser library at runtime — your
+ * package depends on neither `crawlee` nor a browser library at runtime. Your
  * real handler still receives the full Crawlee context.
  */
 export interface CrawleeContextLike {
@@ -44,7 +44,7 @@ export async function solveTurnstileInContext(
 
 /**
  * Wrap a Crawlee `requestHandler` so every request clears Turnstile before your
- * handler runs. Returns a new handler with the same signature — hand it straight
+ * handler runs. Returns a new handler with the same signature. Hand it straight
  * to `new PlaywrightCrawler({ requestHandler: withTurnstile(myHandler) })`.
  *
  * By default a failed solve is swallowed (logged via `ctx.log`) so a single

@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { solveTurnstile, type PageLike } from '../src/solver.js';
+import { solveTurnstile, injectTokenInPage, type PageLike } from '../src/solver.js';
 import { type FetchLike } from '../src/peak.js';
 
 /**
- * A fake Playwright/Puppeteer page. `evaluate` is dispatched by argument:
- * a string arg is an injectToken call (recorded); an undefined arg is a
- * page read (existingToken then readSitekey), answered from `reads`.
+ * A fake Playwright/Puppeteer page. `evaluate` is dispatched by page function:
+ * injectTokenInPage records the token; every other call is a page read
+ * (existingToken, then the data-sitekey read, then the recorded-render read),
+ * answered from `reads`.
  */
 class FakePage implements PageLike {
   injected: string | null = null;
@@ -16,12 +17,9 @@ class FakePage implements PageLike {
   url(): string {
     return 'https://protected.example/login';
   }
-  async $eval<R>(): Promise<R> {
-    throw new Error('not used');
-  }
-  async evaluate<R, A>(_fn: (a: A) => R, arg: A): Promise<R> {
-    if (typeof arg === 'string') {
-      this.injected = arg;
+  async evaluate<R, A>(fn: (a: A) => R, arg: A): Promise<R> {
+    if ((fn as unknown) === injectTokenInPage) {
+      this.injected = arg as unknown as string;
       return { inputs: 1, fired: 1, widgets: 1 } as unknown as R;
     }
     return (this.reads.shift() ?? null) as unknown as R;
@@ -63,7 +61,8 @@ describe('solveTurnstile', () => {
     const page = new FakePage([null, null]); // no existing token, no sitekey
     const net = fakeFetch({ success: true, data: { token: 'x' } });
     await expect(
-      solveTurnstile(page, { apiKey: 'pk_test', fetchImpl: net.fetch }),
-    ).rejects.toThrow(/no Turnstile widget/);
+      solveTurnstile(page, { apiKey: 'pk_test', fetchImpl: net.fetch, sitekeyWait: 0 }),
+    ).rejects.toThrow(/no Turnstile widget found on the page after 0 ms/);
+    expect(net.calls).toBe(0);
   });
 });

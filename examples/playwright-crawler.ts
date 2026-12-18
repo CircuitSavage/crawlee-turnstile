@@ -9,17 +9,21 @@
  * https://peak.fo/?utm_source=github&utm_medium=readme&utm_campaign=packages&utm_content=crawlee-turnstile
  */
 import { PlaywrightCrawler } from 'crawlee';
-import { solveTurnstileInContext } from 'crawlee-turnstile';
+import { solveTurnstileInContext, watchTurnstileHook } from 'crawlee-turnstile';
 
 const crawler = new PlaywrightCrawler({
   // Turnstile scores the IP. On datacenter egress a residential/ISP proxy
   // is what lets the solved token pass server-side.
   // proxyConfiguration: new ProxyConfiguration({ proxyUrls: ['http://user:pass@host:port'] }),
 
+  // Records turnstile.render() calls before each page loads, so the solve
+  // can run the callback the site passed to it.
+  preNavigationHooks: [watchTurnstileHook],
+
   async requestHandler({ page, request, proxyInfo, log }) {
     log.info(`Opening ${request.url}`);
 
-    // Give the widget a moment to render (and maybe self-pass).
+    // Give the widget time to pass by itself.
     await page.waitForTimeout(2500);
 
     // Clears the Turnstile wall: reuses a token the browser already earned,
